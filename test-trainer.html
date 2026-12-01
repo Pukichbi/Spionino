@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Test Trainer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<style>
+:root{--bg:#0f1115;--card:#1a1d24;--line:#2a2f3a;--tx:#e8eaf0;--mut:#9097a6;--ac:#6c8cff;--ok:#3ecf8e;--bad:#ff6b6b;--warn:#f5b84b;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:8px 0 2px}.mut{color:var(--mut);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0}
+.btn{display:block;width:100%;min-height:52px;padding:12px 16px;margin:8px 0;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--tx);font:inherit;font-size:17px;text-align:left;cursor:pointer}
+.btn.pri{background:var(--ac);border-color:var(--ac);color:#0b0e18;font-weight:600;text-align:center}
+.btn.ok{border-color:var(--ok);background:rgba(62,207,142,.16)}.btn.bad{border-color:var(--bad);background:rgba(255,107,107,.16)}
+.btn[disabled]{cursor:default}
+.hidden{display:none}
+.q{font-size:22px;font-weight:600;line-height:1.35;margin:18px 0}
+.bar{height:8px;background:var(--line);border-radius:8px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ac);width:0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:10px 0;font-size:14px;color:var(--mut)}
+.e{color:var(--bad)}.w{color:var(--warn)}.g{color:var(--ok)}
+ul{padding-left:18px;margin:6px 0}li{margin:4px 0;font-size:14px}
+input[type=text]{width:100%;padding:12px;margin:4px 0;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--tx);font:inherit}
+.big{font-size:44px;font-weight:700;text-align:center;margin:10px 0}
+label.chk{display:flex;gap:8px;align-items:center;font-size:15px;margin:8px 0}
+</style>
+</head>
+<body>
+<main>
+<section id="s-load">
+  <h1>Test Trainer</h1>
+  <div class="mut">Тренажёр тестов. Файлы обрабатываются только на вашем устройстве.</div>
+  <div class="card">
+    <input id="file" type="file" class="hidden">
+    <label class="btn pri" for="file" style="text-align:center">Загрузить файл (TXT, PDF, DOCX)</label>
+    <button class="btn" id="demo">Загрузить демо-набор (с намеренными ошибками)</button>
+    <textarea id="paste" rows="4" placeholder="…или вставьте текст теста сюда" style="width:100%;margin:8px 0;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--tx);font:inherit"></textarea>
+    <button class="btn" id="pasteok" style="text-align:center">Разобрать вставленный текст</button>
+    <div id="status" class="mut"></div>
+  </div>
+  <div id="report" class="card hidden"></div>
+  <div class="card">
+    <b>Проверка сравнения текстов</b>
+    <div class="mut">Например, ответ из распознавания речи и правильный ответ.</div>
+    <input type="text" id="ca" placeholder="Текст А">
+    <input type="text" id="cb" placeholder="Текст Б">
+    <div id="cres" class="mut"></div>
+  </div>
+</section>
+
+<section id="s-train" class="hidden">
+  <div class="row"><span id="pg"></span><span><span class="g" id="sok"></span> &nbsp; <span class="e" id="sbad"></span></span></div>
+  <div class="bar"><i id="pb"></i></div>
+  <div class="q" id="qt"></div>
+  <div id="opts"></div>
+  <div id="fb" class="card hidden"></div>
+  <button class="btn pri hidden" id="next">Дальше</button>
+  <button class="btn" id="quit" style="text-align:center">Выйти на экран загрузки</button>
+</section>
+
+<section id="s-res" class="hidden">
+  <h1>Результаты</h1>
+  <div class="big" id="pct"></div>
+  <div class="card" id="rtxt"></div>
+  <button class="btn pri hidden" id="again">Повторить ошибки</button>
+  <button class="btn" id="restart" style="text-align:center">Пройти заново</button>
+  <button class="btn" id="tolod" style="text-align:center">Загрузить другой файл</button>
+</section>
+<section id="s-voice" class="hidden">
+  <h1>Голосовая подготовка</h1>
+  <div class="mut" id="vstat"></div>
+  <div class="row"><span>Результат</span><span id="vst"></span></div>
+  <div class="card"><div class="mut">Распознано:</div><div id="vtr"></div></div>
+  <div class="card" id="vres">Прочитайте вопрос и свой ответ, затем сделайте паузу.</div>
+  <button class="btn pri" id="vnow" style="text-align:center">Проверить сейчас</button>
+  <button class="btn" id="vstop" style="text-align:center">Остановить и выйти</button>
+</section>
+</main>
+
+<script>
+const $=s=>document.querySelector(s);
+const h=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+
+/* ---------- Очистка и нормализация ---------- */
+const INV=/[\u200B-\u200F\u2028\u2029\u202A-\u202E\u2060-\u206F\uFEFF\u00AD\u180E]/g;
+function clean(t){return t.normalize('NFC').replace(INV,'').replace(/\r\n?/g,'\n').replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000\t]/g,' ')}
+const ws=s=>s.replace(/\s+/g,' ').trim();
+const norm=s=>s.toLowerCase().replace(/[iı]/g,'і').replace(/ё/g,'е').replace(/[^\p{L}\p{N}\s]/gu,' ').replace(/\s+/g,' ').trim();
+
+/* ---------- Нечёткое сравнение ---------- */
+function lev(a,b){const m=a.length,n=b.length;if(!m)return n;if(!n)return m;let p=Array.from({length:n+1},(_,i)=>i);
+  for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[n]}
+const ratio=(a,b)=>{const L=Math.max(a.length,b.length);return L?1-lev(a,b)/L:1};
+function wsim(a,b){
+  if(a===b)return 1;
+  if(/\d/.test(a+b))return 0;                 // числа сравниваем строго
+  let r=ratio(a,b),k=0;const mn=Math.min(a.length,b.length);
+  while(k<mn&&a[k]===b[k])k++;
+  // общая основа + разные окончания (≤4 символа)
+  if((k>=4||(k>=3&&mn<=5))&&a.length-k<=4&&b.length-k<=4)r=Math.max(r,.88);
+  return r;
+}
+function cmp(a,b){
+  const A=norm(a),B=norm(b);if(!A||!B)return 0;if(A===B)return 1;
+  const wa=A.split(' '),wb=B.split(' '),used=new Set();let sum=0;
+  for(const x of wa){let best=0,bi=-1;wb.forEach((y,i)=>{if(used.has(i))return;const s=wsim(x,y);if(s>best){best=s;bi=i}});
+    if(best>=.75){sum+=best;used.add(bi)}}
+  let r=Math.max(2*sum/(wa.length+wb.length),ratio(A,B));
+  const nm=s=>(s.match(/\d+/g)||[]).join(',');
+  if(/\d/.test(A)&&/\d/.test(B)&&nm(A)!==nm(B))r=Math.min(r,.5);   // разные числа = разные тексты
+  return r;
+}
+const verdict=v=>v>=.85?'совпадают':v>=.65?'неопределённо':'различаются';
+
+/* ---------- Парсер ---------- */
+function parse(raw){
+  const lines=clean(raw).split('\n'),blocks=[],errs=[],qs=[];let cur=null,pre=0,auto=0;
+  for(const ln of lines){const l=ln.trim();
+    if(l[0]==='!'){cur={n:blocks.length+1,lines:[]};blocks.push(cur);if(l.length>1)cur.lines.push(l.slice(1).trim())}
+    else if(cur)cur.lines.push(l);else if(l)pre++;}
+  if(pre)errs.push({t:'w',m:'Текст до первого «!» проигнорирован ('+pre+' строк.)'});
+  for(const b of blocks){
+    const warns=[],rawTxt=b.lines.join('\n').trim();
+    let parts=[],buf=[];
+    const push=()=>{parts.push(ws(buf.join(' ')));buf=[]};
+    for(const l of b.lines){
+      if(l==='/')push();
+      else if(l[0]==='/'){push();if(l.slice(1).trim())buf.push(l.slice(1).trim())}
+      else if(l)buf.push(l);}
+    push();
+    if(parts.some(p=>!p)){warns.push('пустая часть между «/» — удалена');parts=parts.filter(Boolean)}
+    if(parts.length<2&&/ \/ /.test(rawTxt.replace(/\n/g,' '))){
+      parts=rawTxt.replace(/\n/g,' ').split(' / ').map(ws).filter(Boolean);
+      warns.push('«/» стоял внутри строки, а не отдельной строкой — разбор неоднозначен, проверьте');}
+    if(parts.length<2){errs.push({t:'e',n:b.n,m:'вопрос пропущен: нет разделителей «/» (найдено частей: '+parts.length+'). Текст: «'+ws(rawTxt).slice(0,80)+'…»'});continue}
+    if(parts.length<3)warns.push('недостаточно частей: нет вариантов ответа');
+    const question=parts[0],correct=parts[1];let opts=[];
+    for(const o of parts.slice(2)){
+      if(opts.some(x=>norm(x)===norm(o))){warns.push('повторяющийся вариант «'+o+'» удалён');continue}
+      const sim=opts.find(x=>cmp(x,o)>=.92);
+      if(sim)warns.push('похожие варианты «'+sim+'» и «'+o+'» — оставлены оба');
+      opts.push(o);}
+    const sm=s=>norm(s.replace(/^\(?(?:[A-Za-zА-Яа-я]|\d{1,2})[).:]\s+/,''));let ci=opts.findIndex(o=>sm(o)===sm(correct));
+    if(ci<0){let best=0;opts.forEach((o,i)=>{const s=cmp(sm(o),sm(correct));if(s>best){best=s;ci=i}});
+      if(best>=.92)warns.push('правильный ответ «'+correct+'» найден среди вариантов лишь приблизительно («'+opts[ci]+'», '+Math.round(best*100)+'%)');
+      else{opts.push(correct);ci=opts.length-1}}
+    if(opts.length<2){errs.push({t:'e',n:b.n,m:'вопрос пропущен: меньше двух вариантов'});continue}
+    qs.push({id:qs.length,n:b.n,raw:rawTxt,question,correct:opts[ci],options:opts,ci,warns});
+    warns.forEach(w=>errs.push({t:'w',n:b.n,m:w}));
+  }
+  if(auto)errs.unshift({t:'w',m:'В '+auto+' вопросах правильный ответ (первый после «/») не найден среди вариантов, поэтому добавлен как отдельный вариант. Тест правильно работает, но если в файле он должен быть среди вариантов, пришлите образец.'});return{qs,errs};
+}
+
+/* ---------- Чтение файлов ---------- */
+async function readFile(f){
+  const n=f.name.toLowerCase(),buf=await f.arrayBuffer();
+  if(n.endsWith('.doc'))throw new Error('Старый формат .DOC не поддерживается. Откройте файл в Word и сохраните как .DOCX, затем загрузите снова.');
+  if(n.endsWith('.docx')){
+    if(!window.mammoth)throw new Error('Библиотека Mammoth не загружена (нужен интернет для CDN).');
+    return (await mammoth.extractRawText({arrayBuffer:buf})).value;}
+  if(n.endsWith('.pdf')){
+    if(!window.pdfjsLib)throw new Error('Библиотека PDF.js не загружена (нужен интернет для CDN).');
+    pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    const pdf=await pdfjsLib.getDocument({data:buf}).promise;let out='';
+    for(let p=1;p<=pdf.numPages;p++){
+      const tc=await (await pdf.getPage(p)).getTextContent();let y=null;
+      for(const it of tc.items){const cy=it.transform[5];
+        if(y!==null&&Math.abs(cy-y)>2)out+='\n';
+        out+=it.str;if(it.hasEOL)out+='\n';y=cy;}
+      out+='\n';}
+    return out;}
+  try{return new TextDecoder('utf-8',{fatal:true}).decode(buf)}
+  catch(e){$('#status').textContent='Файл не в UTF-8, прочитан как windows-1251: казахские буквы могут быть искажены.';return new TextDecoder('windows-1251').decode(buf)}
+}
+
+/* ---------- Демо ---------- */
+const DEMO=`!
+Қазақстанның   астанасы
+қай қала?
+/
+Астана
+/
+Алматы
+/
+Астана
+/
+Шымкент
+/
+Қарағанды
+
+!
+Абай Құнанбайұлы қай жылы    туған?
+/
+1845 жыл
+/
+1850 жыл
+/
+1845 жыл
+/
+1861 жыл
+/
+1850 жыл
+
+!
+Қазақстандағы ең үлкен көл қайсы?
+/
+Балқаш көлі
+/
+Балқаш көл
+/
+Зайсан көлі
+/
+Алакөл
+
+!
+Ең ұзын өзен
+Сырдария
+Сырдария
+Ертіс
+Жайық
+
+!
+Қазақстан Республикасының Конституциясы қашан қабылданды?
+/
+1995 жылы
+/
+1991 жылы
+/
+1995 жылы
+/
+2000 жылы`;
+
+/* ---------- Состояние и импорт ---------- */
+let ALL=[],run=null;
+function show(id){['load','train','res','voice'].forEach(s=>$('#s-'+s).classList.toggle('hidden',s!==id))}
+function importText(txt,name){
+  const r=parse(txt);ALL=r.qs;if(name!=='Демо-набор')try{localStorage.setItem('tt_db',txt)}catch(e){}const box=$('#report');box.innerHTML='';box.classList.remove('hidden');
+  box.append(h('b',null,name+': найдено вопросов — '+r.qs.length));
+  const ne=r.errs.filter(e=>e.t==='e').length,nw=r.errs.length-ne;
+  box.append(h('div','mut','Ошибок: '+ne+' · Предупреждений: '+nw));
+  if(r.errs.length){const ul=h('ul');r.errs.forEach(e=>ul.append(h('li',e.t,(e.n?'Вопрос №'+e.n+': ':'')+e.m)));box.append(ul)}
+  if(r.qs.length){
+    const lab=h('label','chk');const cb=h('input');cb.type='checkbox';cb.id='shuf';cb.checked=true;lab.append(cb,h('span',null,'Перемешать порядок вопросов'));
+    const b=h('button','btn pri','Начать тренировку ('+r.qs.length+')');b.onclick=()=>start(ALL);const vb=h('button','btn','🎤 Голосовая подготовка');vb.onclick=startVoice;box.append(lab,b,vb)}
+}
+$('#pasteok').onclick=()=>{const t=$('#paste').value;if(t.trim())importText(t,'Вставленный текст')};
+$('#file').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#status').textContent='Читаю «'+f.name+'»…';
+  try{const t=await readFile(f);if(!$('#status').textContent.startsWith('Файл не'))$('#status').textContent='';importText(t,f.name)}
+  catch(err){$('#status').textContent='';const b=$('#report');b.classList.remove('hidden');b.innerHTML='';b.append(h('div','e','Ошибка: '+err.message))}
+  e.target.value=''};
+$('#demo').onclick=()=>{$('#status').textContent='';importText(DEMO,'Демо-набор')};
+function doCmp(){const a=$('#ca').value,b=$('#cb').value;if(!a||!b){$('#cres').textContent='';return}
+  const v=cmp(a,b);$('#cres').textContent='Сходство '+Math.round(v*100)+'% — '+verdict(v)+(v>=.65&&v<.85?' (уверенность недостаточна)':'')}
+$('#ca').oninput=$('#cb').oninput=doCmp;
+
+/* ---------- Тренировка ---------- */
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+function start(list){const sh=$('#shuf');run={list:sh&&!sh.checked?list.slice():shuffle(list.slice()),i:0,ok:0,bad:0,wrong:[]};show('train');render()}
+function render(){
+  const q=run.list[run.i],n=run.list.length;
+  $('#pg').textContent='Вопрос '+(run.i+1)+' из '+n;$('#pb').style.width=(run.i/n*100)+'%';
+  $('#sok').textContent='✓ '+run.ok;$('#sbad').textContent='✗ '+run.bad;
+  $('#qt').textContent=q.question;$('#fb').classList.add('hidden');$('#next').classList.add('hidden');
+  const box=$('#opts');box.innerHTML='';
+  shuffle(q.options.map((t,i)=>({t,c:i===q.ci}))).forEach(o=>{
+    const b=h('button','btn',o.t);b.onclick=()=>pick(b,o,q);b.dataset.c=o.c?1:0;box.append(b)});
+}
+function pick(btn,o,q){
+  const bs=[...$('#opts').children];bs.forEach(b=>{b.disabled=true;if(b.dataset.c==='1')b.classList.add('ok')});
+  const fb=$('#fb');fb.classList.remove('hidden');fb.innerHTML='';
+  if(o.c){run.ok++;fb.append(h('b','g','Верно!'));navigator.vibrate&&navigator.vibrate(80)}
+  else{run.bad++;btn.classList.add('bad');if(!run.wrong.includes(q))run.wrong.push(q);
+    fb.append(h('b','e','Неверно.'),h('div',null,'Правильный ответ: «'+q.correct+'».'));
+    const s=cmp(o.t,q.correct);
+    if(s>=.65)fb.append(h('div','w','Выбранный вариант очень похож на правильный ('+Math.round(s*100)+'%): возможна опечатка в тесте, результат неоднозначен.'));
+    navigator.vibrate&&navigator.vibrate([80,90,80])}
+  $('#sok').textContent='✓ '+run.ok;$('#sbad').textContent='✗ '+run.bad;
+  $('#next').classList.remove('hidden');$('#next').textContent=run.i+1>=run.list.length?'К результатам':'Дальше';
+}
+$('#next').onclick=()=>{run.i++;run.i>=run.list.length?finish():render()};
+$('#quit').onclick=()=>show('load');
+function finish(){
+  const n=run.list.length,p=Math.round(run.ok/n*100);show('res');
+  $('#pct').textContent=p+'%';$('#rtxt').textContent='Верно: '+run.ok+' · Неверно: '+run.bad+' · Всего: '+n;
+  $('#again').classList.toggle('hidden',!run.wrong.length);$('#again').textContent='Повторить ошибки ('+run.wrong.length+')';
+}
+$('#again').onclick=()=>{const w=run.wrong.slice();start(w)};
+$('#restart').onclick=()=>start(ALL);
+$('#tolod').onclick=()=>show('load');
+
+/* ---------- Голосовая подготовка ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null,lastTxt='',tm=null,vs={ok:0,bad:0};
+const vupd=()=>{$('#vst').textContent='✓ '+vs.ok+'  ✗ '+vs.bad};
+function startVoice(){
+  show('voice');vs={ok:0,bad:0};vupd();lastTxt='';$('#vtr').textContent='';
+  if(!SR){$('#vstat').textContent='Распознавание речи не поддерживается этим браузером (нужен Chrome на Android).';return}
+  rec=new SR();rec.lang='kk-KZ';rec.continuous=true;rec.interimResults=true;
+  rec.onresult=e=>{let t='';for(let i=0;i<e.results.length;i++)t+=e.results[i][0].transcript+' ';
+    lastTxt=t;$('#vtr').textContent=ws(t);clearTimeout(tm);tm=setTimeout(judge,1800)};
+  rec.onend=()=>{if(rec)try{rec.start()}catch(e){}};
+  rec.onerror=e=>{$('#vstat').textContent='Ошибка микрофона: '+e.error+(e.error==='not-allowed'?' (нет доступа к микрофону)':'')};
+  try{rec.start();$('#vstat').textContent='Слушаю… Прочитайте вопрос и свой ответ, затем сделайте паузу.'}catch(e){$('#vstat').textContent='Не удалось запустить микрофон'}
+}
+function stopVoice(){clearTimeout(tm);if(rec){const r=rec;rec=null;r.onend=null;try{r.stop()}catch(e){}}show('load')}
+function judge(){
+  const txt=ws(lastTxt);if(rec){try{rec.abort()}catch(e){}}  // сброс накопленного текста; onend перезапустит
+  lastTxt='';if(txt.split(' ').length<3)return;
+  const w=norm(txt).split(' '),out=$('#vres');out.innerHTML='';let bq=null,bs=0,bn=0;
+  for(const q of ALL){const n=norm(q.question).split(' ').length;
+    for(const d of [-1,0,1]){const k=Math.max(1,n+d),s=cmp(w.slice(0,k).join(' '),q.question);if(s>bs){bs=s;bq=q;bn=k}}}
+  if(!bq||bs<.6){out.append(h('b','w','Вопрос не найден в базе'),h('div','mut','Распознано: '+txt));return}
+  const rest=w.slice(bn);
+  const sc=bq.options.map(o=>{const n=norm(o).split(' ').length;let b=0;
+    for(const d of [-1,0,1]){const k=Math.max(1,n+d);for(let i=0;i+k<=rest.length;i++)b=Math.max(b,cmp(rest.slice(i,i+k).join(' '),o))}return b});
+  const order=sc.map((s,i)=>i).sort((a,b)=>sc[b]-sc[a]),a=order[0],b2=order[1];
+  out.append(h('div','mut','Вопрос (совпадение '+Math.round(bs*100)+'%):'),h('div',null,bq.question));
+  if(sc[a]<.65){out.append(h('b','w','Ответ не распознан — повторите'));return}
+  if(b2!=null&&sc[a]-sc[b2]<.08){out.append(h('b','w','Неопределённо: ответ похож и на «'+bq.options[a]+'», и на «'+bq.options[b2]+'» — повторите чётче'));return}
+  out.append(h('div','mut','Вы ответили:'),h('div',null,bq.options[a]+' ('+Math.round(sc[a]*100)+'%)'));
+  if(a===bq.ci){vs.ok++;out.append(h('b','g','Верно!'));navigator.vibrate&&navigator.vibrate(80)}
+  else{vs.bad++;out.append(h('b','e','Неверно.'),h('div',null,'Правильный ответ: «'+bq.correct+'»'));navigator.vibrate&&navigator.vibrate([80,90,80])}
+  vupd();
+}
+$('#vnow').onclick=()=>{clearTimeout(tm);judge()};
+$('#vstop').onclick=stopVoice;
+
+/* ---------- Режим игры: слушает постоянно ---------- */
+let pend=null,lastFin='',lastFinT=0,wl=null,actx=null;
+function beep(f,n){try{for(let i=0;i<n;i++){const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=f;g.gain.value=.15;o.connect(g);g.connect(actx.destination);o.start(actx.currentTime+i*.25);o.stop(actx.currentTime+i*.25+.15)}}catch(e){}}
+async function lock(){try{wl=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&rec)lock()});
+function matchOpts(q,w){return q.options.map(o=>{const n=norm(o).split(' ').length;let b=0;for(const d of [-1,0,1]){const k=Math.max(1,n+d);for(let i=0;i+k<=w.length;i++)b=Math.max(b,cmp(w.slice(i,i+k).join(' '),o))}return b})}
+function note(q,main,cls,extra){const o=$('#vres');o.innerHTML='';o.style.borderColor='';o.append(h('div','mut','Вопрос:'),h('div',null,q.question),h('b',cls,main));if(extra)o.append(h('div',null,extra))}
+function answer(q,sc){
+  const od=sc.map((s,i)=>i).sort((a,b)=>sc[b]-sc[a]),a=od[0],b=od[1];
+  if(sc[a]<.65)return false;
+  if(b!=null&&sc[a]<.97&&sc[a]-sc[b]<.08){note(q,'Неопределённо: ответ похож и на «'+q.options[a]+'», и на «'+q.options[b]+'»','w','Повторите чётче');return true}
+  pend=null;const ok=a===q.ci;ok?vs.ok++:vs.bad++;
+  note(q,ok?'Верно!':'Неверно.',ok?'g':'e','Ответ: «'+q.options[a]+'»'+(ok?'':'. Правильный: «'+q.correct+'»'));
+  $('#vres').style.borderColor=ok?'var(--ok)':'var(--bad)';
+  navigator.vibrate&&navigator.vibrate(ok?80:[80,90,80]);beep(ok?880:330,ok?1:2);vupd();return true;
+}
+function handle(t){
+  const w=norm(t).split(' ').filter(Boolean);if(!w.length)return;
+  if(pend&&Date.now()-pend.t>30000)pend=null;
+  let bq=null,bs=0,bn=0;
+  if(w.length>=2)for(const q of ALL){const n=norm(q.question).split(' ').length;for(const d of [-1,0,1]){const k=Math.min(w.length,Math.max(1,n+d)),s=cmp(w.slice(0,k).join(' '),q.question);if(s>bs){bs=s;bq=q;bn=k}}}
+  if(bq&&bs>=.7){
+    const m=matchOpts(bq,w.slice(bn)),hit=m.filter(s=>s>=.75).length;
+    if(hit>=1&&hit<=2&&answer(bq,m))return;
+    pend={q:bq,t:Date.now()};note(bq,'Жду ответ…','mut');return;
+  }
+  if(pend&&answer(pend.q,matchOpts(pend.q,w)))return;
+  if(!pend)$('#vres').firstChild||0;
+}
+function startVoice(){
+  show('voice');vs={ok:0,bad:0};vupd();pend=null;lastFin='';$('#vtr').textContent='';
+  $('#vnow').textContent='Сбросить вопрос';$('#vres').textContent='Жду вопрос…';
+  try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();actx.resume()}catch(e){}
+  if(!SR){$('#vstat').textContent='Распознавание речи не поддерживается этим браузером (нужен Chrome на Android).';return}
+  lock();rec=new SR();rec.lang='kk-KZ';rec.continuous=true;rec.interimResults=true;
+  rec.onresult=e=>{let it='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i],t=ws(r[0].transcript);
+    if(r.isFinal){if(t&&!(t===lastFin&&Date.now()-lastFinT<4000)){lastFin=t;lastFinT=Date.now();handle(t)}}else it=t}
+    $('#vtr').textContent=it||lastFin};
+  rec.onend=()=>{if(rec)setTimeout(()=>{try{rec&&rec.start()}catch(e){}},200)};
+  rec.onerror=e=>{if(e.error==='no-speech'||e.error==='aborted')return;
+    $('#vstat').textContent=(e.error==='not-allowed'||e.error==='service-not-allowed'?'Доступ к микрофону запрещён. Откройте страницу в самом Chrome (не внутри приложения Claude) и разрешите микрофон: значок рядом с адресом → Разрешения.':'Ошибка микрофона: '+e.error);if(e.error==='not-allowed'||e.error==='service-not-allowed')rec=null};
+  try{rec.start();$('#vstat').textContent='🎙 Слушаю постоянно. Задайте вопрос, затем ответьте.'}catch(e){$('#vstat').textContent='Не удалось запустить микрофон'}
+}
+function stopVoice(){if(rec){const r=rec;rec=null;r.onend=null;try{r.stop()}catch(e){}}try{wl&&wl.release()}catch(e){}show('load')}
+$('#vstop').onclick=stopVoice;
+$('#vnow').onclick=()=>{pend=null;$('#vres').textContent='Жду вопрос…';$('#vres').style.borderColor=''};
+try{const sv=localStorage.getItem('tt_db');if(sv){const b=h('button','btn','Загрузить сохранённую базу');b.onclick=()=>importText(sv,'Сохранённая база');$('#status').before(b)}}catch(e){}
+</script>
+</body>
+</html>
